@@ -77,13 +77,30 @@ ela, falo com o mercador na barraca e corto os arbustos."
    estandartes balançam (`sway`), chamas pintadas respiram (`glow`) e a
    água cintila (`water`). Sala sem peças não ganha o nó (`Scenery`), e
    só a camada que tem o que mexer é redesenhada a cada quadro.
-14. Toda pessoa no mapa é desenhada no estilo dos personagens principais
-   (pedido de 2026-11-14). Um NPC que não está na pintura tem `"look":
-   "<nome>"` e o jogo desenha `assets/art/personagens/npc_<nome>.png`
-   (gerado por `tools/art/npcs_referencia.py` a partir das referências do
-   usuário, com o contorno escuro de 1 px) em pé na célula, com sombra.
-   Exódia sai da referência 21; a Mecânica do Cais é a mesma figura de
-   trabalho com outras cores, espelhada.
+14. Toda pessoa no mapa é desenhada no estilo e no acabamento de Yggnus
+   (pedidos de 2026-11-14 e 2026-11-15: "deixe todos mais elaborados assim
+   como o personagem principal"). Um NPC que não está na pintura tem
+   `"look": "<nome>"` e o jogo desenha `assets/art/personagens/npc_<nome>.png`
+   em pé na célula, com sombra. As figuras são desenhadas à mão, pixel a
+   pixel, em `tools/art/npcs_referencia.py`, nas proporções de Yggnus
+   (cabeça de ~16 px numa figura de ~41, rosto legível com olhos de 2 px),
+   com as cores e peças da referência e o contorno escuro de 1 px. Reduzir a
+   referência de corpo inteiro direto não serve: o rosto some. Exódia sai da
+   referência 21; a Mecânica do Cais é outra pessoa (lenço vermelho, cabelo
+   castanho, vestido verde, avental de couro, chave de aço).
+15. Só o pé de um objeto alto bloqueia (pedido de 2026-11-15: "ainda existem
+   coisas que atrapalham na hora de prosseguir"). A grade marca parede só
+   onde o objeto toca o chão; o que fica acima (braços de uma placa de
+   direção) é recortado da pintura (`FRENTE` em `animacoes_salas.py`, item
+   `"front"` com `pos` e `base`) e entra na ordem por altura, então Yggnus
+   passa atrás dele. Nenhuma célula que a pintura mostra como chão livre é
+   parede (varredura de 2026-11-15 nas 14 salas).
+16. Um marco é uma placa no chão: pisar nele ativa (além de examinar). Se a
+   pintura já tem a placa, o marco é `"painted": true` com `"area": [x0,
+   y0, x1, y1]` (as células da placa pintada); o jogo não desenha outra
+   placa por cima e, quando ativo, só acende um brilho sobre a pintada.
+   Um marco desenhado pelo jogo fica em calçamento livre, sem cobrir
+   detalhe da pintura.
 
 ### 3.1 Praça de Versalhes
 
@@ -243,6 +260,14 @@ Todas as salas da torre têm 40 × 23 células. Ordem da subida:
   (`test_a_save_standing_where_the_room_now_has_a_wall_still_loads`).
 - Peça de animação sem imagem (arquivo apagado): `Ambient` a pula; o
   teste `test_the_mills_turn_and_every_moving_piece_has_its_picture` falha.
+- Yggnus atrás de uma peça de frente (placa de direção) fica escondido
+  por ela, como atrás de qualquer objeto alto; um passo para a frente da
+  base e ele aparece na frente.
+- Marco já ativo: pisar de novo não repete o aviso, a cura nem a cena.
+- Pisar num marco com uma conversa, a loja ou a troca de sala em curso não
+  ativa nada; Yggnus morto não ativa nada.
+- Pisar num marco diferente do último ativa esse (cura e aviso), como
+  examinar sempre fez.
 - `look` sem imagem: o NPC não é desenhado; o teste
   `test_every_person_on_a_map_is_drawn_in_the_character_style` falha.
 - Oficina, praça e estrada ficam em lados opostos umas das outras, então
@@ -279,7 +304,9 @@ movimento depende de `tools/art/animacoes_salas.py` (chamado por
 | animacoes_salas.py | LUZES | pontos das chamas pintadas, raio 14 | 8–24 px |
 | animacoes_salas.py | AGUA | chafariz, tanque, poça | — |
 | mapa | entity.look | exodia, mecanica | nome de `npc_<nome>.png` |
-| npcs_referencia.py | HEIGHT | 40 px | 36–44 (Yggnus tem 42) |
+| npcs_referencia.py | EXODIA / MECANICA | 28 × 41 px desenhados à mão | altura 38–44 (Yggnus tem 42) |
+| animacoes_salas.py | FRENTE | placas da estrada e do cruzamento | caixa, base e formas por objeto |
+| mapa | checkpoint.area | [18, 11, 21, 12] (torre) | as células da placa pintada |
 
 ## 8. Critérios de aceitação
 
@@ -305,3 +332,9 @@ movimento depende de `tools/art/animacoes_salas.py` (chamado por
    diferentes.
 12. Exódia (oficina) e a Mecânica do Cais (bomba) aparecem no estilo dos
    personagens principais, sem o bloco do estilo antigo.
+13. Na estrada e no cruzamento, Yggnus passa por trás da placa de direção
+   (ela o cobre) e só a base de pedra bloqueia.
+14. Na base da torre não há peça por cima da placa pintada; pisar nela
+   ativa o marco e ela brilha.
+15. Exódia e a Mecânica do Cais têm rosto legível e o mesmo acabamento de
+   Yggnus lado a lado (`production/qa/evidence/ambiente/22_*`).

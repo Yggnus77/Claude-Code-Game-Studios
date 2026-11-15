@@ -168,3 +168,19 @@ Spec: `design/gdd/salas-pintadas.md`. Build: teste20 (inclui teste19).
   `_b`, `16_cruzamento_moinho_a.png` e `_b`, `17_bomba_engrenagens_a.png`,
   `18_praca_agua_chamas.png`, `19_torre_polias.png`,
   `20_oficina_exodia.png`, `21_bomba_mecanica.png`.
+
+## 2026-11-15: NPCs no acabamento de Yggnus, marcos e passagens (teste30)
+
+- Exódia e a Mecânica do Cais desenhadas à mão nas proporções de Yggnus.
+- Marco da torre: a placa pintada é o marco (ativa ao pisar), sem peça por
+  cima. Marco da praça movido para calçamento livre.
+- Placas de direção da estrada e do cruzamento: só a base bloqueia, Yggnus
+  passa atrás.
+- Varredura de paredes invisíveis nas 14 salas pintadas: células de chão
+  abertas em v00, v01, r02, r03, t00, t01, t02, t04, t05, t06 e t07.
+- Testes novos: `test_stepping_on_the_painted_tower_plate_activates_the_marco`,
+  `test_a_painted_marco_has_no_piece_on_top_of_the_picture`,
+  `test_signposts_block_only_at_their_foot_and_hide_yggnus_behind_them`
+  (os três vistos falhando antes da correção).
+- Suíte completa: 324 de 324 (mais `test_stepping_again_on_the_active_marco_does_nothing`).
+- Evidência: `production/qa/evidence/ambiente/22_*.png`.

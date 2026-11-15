@@ -127,3 +127,28 @@ func test_turning_straight_back_through_the_door_just_used() -> void:
 	main._check_doors()
 	await _frames(60)
 	assert_eq(main.room_id, "v01_praca", "back in the square without leaving the door first")
+
+
+func test_stepping_on_the_painted_tower_plate_activates_the_marco() -> void:
+	# User report (teste29): a separate button sat on top of the painted
+	# plate; stepping on the plate itself should be enough.
+	var p := _setup("t00_base")
+	main.state.checkpoint = {}
+	p.respawn_at(main.room.data.tile_center(Vector2i(21, 12)))  # the plate's lower-right corner
+	await _frames(2)
+	assert_eq(str(main.state.checkpoint.get("entity_id", "")), "t00_base.marco_t0", "the plate is the marco")
+	assert_eq(str(main.state.checkpoint.get("room", "")), "t00_base", "saved in the tower")
+
+
+func test_stepping_again_on_the_active_marco_does_nothing() -> void:
+	var p := _setup("t00_base")
+	main.state.checkpoint = {}
+	p.respawn_at(main.room.data.tile_center(Vector2i(19, 12)))
+	main._step_on_checkpoints()
+	main.dialogue_box.runner = null
+	main.dialogue._on_box_closed()
+	p.health.set_current(p.health.current - 1)
+	var life := p.health.current
+	main._step_on_checkpoints()
+	assert_eq(p.health.current, life, "no second heal while standing on the active marco")
+	assert_true(not main.dialogue.is_open(), "no second scene")

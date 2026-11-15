@@ -259,6 +259,15 @@
    "vel": 2.2
   },
   {
+   "tipo": "front",
+   "textura": "r00_estrada__frente_placa",
+   "pos": [
+    300,
+    152
+   ],
+   "base": 230
+  },
+  {
    "tipo": "glow",
    "pos": [
     163,
@@ -1091,6 +1100,15 @@
    ],
    "amplitude": 1.6,
    "vel": 2.2
+  },
+  {
+   "tipo": "front",
+   "textura": "r01_cruzamento__frente_placa",
+   "pos": [
+    325,
+    138
+   ],
+   "base": 199
   },
   {
    "tipo": "glow",

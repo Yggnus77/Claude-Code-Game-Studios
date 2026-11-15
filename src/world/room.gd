@@ -176,6 +176,7 @@ func build(room_data: RoomData) -> void:
 			add_child(ambient)
 		else:
 			ambient.free()
+		_build_fronts()
 	if _tiles and (background == null or is_dark()):
 		_add_lights()
 	queue_redraw()
@@ -619,6 +620,12 @@ func _draw_art() -> void:
 		var c := data.tile_center(Vector2i(int(t[0]), int(t[1])))
 		var spent := is_spent(e)
 		if is_painted_entity(e):
+			if kind == "checkpoint" and state != null and str(state.checkpoint.get("entity_id", "")) == str(e.get("id", "")):
+				# The painted plate is the marco: once active it glows.
+				var area := Rect2(checkpoint_area(e))
+				var r := Rect2(area.position * data.tile_size, area.size * data.tile_size)
+				draw_rect(r.grow(-3), Color(1.0, 0.78, 0.4, 0.16))
+				draw_rect(r.grow(-3), Color(1.0, 0.85, 0.5, 0.5), false, 1.0)
 			kind = ""  # in the picture; only the highlight ring is drawn
 		match kind:
 			"chest":
@@ -832,6 +839,39 @@ func _draw_shadows(item: CanvasItem) -> void:
 			if x > 0 and data.cell(at + Vector2i.LEFT) == RoomData.WALL:
 				for i in 4:
 					item.draw_rect(Rect2(o + Vector2(i, 0), Vector2(1, ts)), Color(0.06, 0.03, 0.05, 0.3 * (1.0 - i / 4.0)))
+
+
+## Tall painted objects (a signpost) cut from the picture and sorted by
+## height with everything that stands, so Yggnus walks behind them
+## (assets/data/animacoes-salas.json "front": pos, base = the object's
+## ground line).
+func _build_fronts() -> void:
+	for it: Dictionary in Ambient.pieces_for(data.id):
+		if str(it.get("tipo", "")) != "front":
+			continue
+		var path := "%s/%s.png" % [Ambient.ANIM_DIR, str(it.get("textura", ""))]
+		if not ResourceLoader.exists(path):
+			continue
+		var pos: Array = it["pos"]
+		var base := float(it.get("base", pos[1]))
+		var sprite := Sprite2D.new()
+		sprite.name = "Front_" + str(it["textura"])
+		sprite.texture = load(path)
+		sprite.centered = false
+		sprite.position = Vector2(float(pos[0]), base)
+		sprite.offset = Vector2(0, float(pos[1]) - base)
+		add_child(sprite)
+
+
+## The tiles of the marco [param e] that activate it when stepped on: its
+## own tile, or the map's "area" [x0, y0, x1, y1] (inclusive) for a plate
+## painted larger than one tile.
+static func checkpoint_area(e: Dictionary) -> Rect2i:
+	var a: Array = e.get("area", [])
+	if a.size() == 4:
+		return Rect2i(int(a[0]), int(a[1]), int(a[2]) - int(a[0]) + 1, int(a[3]) - int(a[1]) + 1)
+	var t: Array = e.get("tile", [0, 0])
+	return Rect2i(int(t[0]), int(t[1]), 1, 1)
 
 
 ## Draws a tall entity on its own node (see [constant PROP_KINDS]).

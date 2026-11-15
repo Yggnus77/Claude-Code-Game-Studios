@@ -273,7 +273,7 @@ func test_the_mills_turn_and_every_moving_piece_has_its_picture() -> void:
 		room.free()
 	# Every room listed in the data: each piece has what its kind needs and
 	# its picture exists.
-	var need := {"spin": ["textura", "centro", "pivo", "vel"], "sway": ["textura", "pos"], "glow": ["pos"],
+	var need := {"spin": ["textura", "centro", "pivo", "vel"], "sway": ["textura", "pos"], "glow": ["pos"], "front": ["textura", "pos", "base"],
 		"water": ["centro", "raio"]}
 	var all: Variant = JSON.parse_string(FileAccess.get_file_as_string(Ambient.DATA_PATH))
 	assert_true(all is Dictionary and not (all as Dictionary).is_empty(), "the moving scenery list loads")
@@ -308,3 +308,28 @@ func test_every_person_on_a_map_is_drawn_in_the_character_style() -> void:
 				continue
 			var painted := bool(e.get("painted", false)) and not str(data.art.get("background", "")).is_empty()
 			assert_true(painted or Room.npc_texture(str(e.get("look", ""))) != null, "%s has a detailed figure" % e["id"])
+
+
+func test_a_painted_marco_has_no_piece_on_top_of_the_picture() -> void:
+	# User report (teste29): the game drew its own small plate over the
+	# painted one in the tower.
+	var room := _room("t00_base")
+	for child in room.get_children():
+		if child is Room.Prop:
+			assert_true(str((child as Room.Prop).entity.get("kind", "")) != "checkpoint", "no marco drawn over the painting")
+	room.free()
+
+
+func test_signposts_block_only_at_their_foot_and_hide_yggnus_behind_them() -> void:
+	# User report (teste29): the road signpost blocked far more than its
+	# post. Only the stone foot is solid; the post and arms are cut from the
+	# picture and drawn over Yggnus when he passes behind them.
+	var cases := {"r00_estrada": [Vector2i(21, 13), Vector2i(21, 15)], "r01_cruzamento": [Vector2i(21, 12), Vector2i(21, 13)]}
+	for id: String in cases:
+		var data := RoomData.load_room(id)
+		assert_true(data.is_walkable(cases[id][0]), "%s: behind the sign is road" % id)
+		assert_true(not data.is_walkable(cases[id][1]), "%s: the stone foot is solid" % id)
+		var room := _room(id)
+		var front := room.get_node_or_null("Front_%s__frente_placa" % id) as Sprite2D
+		assert_true(front != null and front.texture != null, "%s: the sign stands in front of Yggnus" % id)
+		room.free()

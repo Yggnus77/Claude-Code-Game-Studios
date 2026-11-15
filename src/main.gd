@@ -1235,6 +1235,7 @@ func _physics_process(delta: float) -> void:
 		room.highlight_id = highlight
 		room.queue_redraw()
 	_pick_up_fragments()
+	_step_on_checkpoints()
 	_check_doors()
 
 
@@ -1343,13 +1344,7 @@ func interact() -> String:
 			hud.toast(str(e.get("text", "")), 3.5)
 			return "examine"
 		"checkpoint":
-			# The marco becomes the safe entry: a load starts beside it.
-			_entry_tile = Vector2i(int(e["tile"][0]), int(e["tile"][1]) + 1)
-			state.apply([{"op": "set_checkpoint", "room": room_id, "entity_id": str(e["id"])}])
-			player.health.reset()
-			hud.toast("Marco ativado. Vida restaurada.")
-			dialogue.request("ativar_primeiro_marco")
-			return "checkpoint"
+			return _activate_checkpoint(e)
 		_:
 			var w: Dictionary = config.tower.get("weight", {})
 			if str(e.get("id", "")) == str(w.get("lock", "-")):
@@ -1643,6 +1638,33 @@ func _on_scene_finished(scene_id: String, applied: bool) -> void:
 	_sync_invasion.call_deferred()
 
 
+## Makes the marco [param e] the safe entry: a load starts beside it.
+func _activate_checkpoint(e: Dictionary) -> String:
+	_entry_tile = Vector2i(int(e["tile"][0]), int(e["tile"][1]) + 1)
+	state.apply([{"op": "set_checkpoint", "room": room_id, "entity_id": str(e["id"])}])
+	player.health.reset()
+	hud.toast("Marco ativado. Vida restaurada.")
+	room.queue_redraw()
+	dialogue.request("ativar_primeiro_marco")
+	return "checkpoint"
+
+
+## A marco is a plate on the floor: stepping on it activates it (map
+## "area": [x0, y0, x1, y1] for a plate painted larger than one tile).
+func _step_on_checkpoints() -> void:
+	if dialogue.is_open() or shop_panel.is_open() or _transitioning:
+		return
+	var at := Vector2i((player.global_position / float(room.data.tile_size)).floor())
+	for e in room.data.entities:
+		if str(e.get("kind", "")) != "checkpoint":
+			continue
+		if str(state.checkpoint.get("entity_id", "")) == str(e.get("id", "")):
+			continue
+		if Room.checkpoint_area(e).has_point(at):
+			_activate_checkpoint(e)
+			return
+
+
 func _pick_up_fragments() -> void:
 	for e in room.data.entities:
 		if str(e.get("kind", "")) != "unique_fragment" or room.is_spent(e):
@@ -1858,6 +1880,9 @@ func _slide_to(door: Dictionary, target: Vector2i) -> void:
 					b.queue_redraw()
 		elif c is Torch:
 			(c as Torch).drop_light()
+		# The dark room's CanvasModulate ("Ambient") goes; the moving scenery
+		# ("Scenery") and tall painted pieces ("Front_*") stay, so the old
+		# room keeps moving while it slides out.
 		elif c is PointLight2D or c.name == "Walls" or c.name == "Ambient":
 			ghost.remove_child(c)
 			c.queue_free()

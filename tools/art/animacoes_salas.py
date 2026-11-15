@@ -16,6 +16,8 @@ peças por cima do fundo:
 - "glow": brilho que respira em cima de cada chama acesa da pintura
   (LUZES, marcadas à mão em pixels do jogo).
 - "water": reflexos que correm por uma área de água.
+- "front": um objeto alto da pintura (FRENTE) recortado do fundo; o jogo o
+  põe na ordem por altura, então Yggnus passa atrás dele.
 
 Coordenadas em pixels da referência (960 × 540). Chamado por gerar_salas.py
 (fundo() apaga as peças "apaga"; gerar() grava as peças e o json).
@@ -121,6 +123,58 @@ AGUA = {
     "r02_bomba": [(543, 73, 52, 13)],
     "r03_poco": [(130, 165, 24, 7)],
 }
+
+
+# Peças da pintura que ficam na frente de Yggnus quando ele passa atrás
+# delas (pedido de 2026-11-14: a placa de direção do cruzamento travava o
+# caminho). Em pixels do jogo: sala -> [(nome, caixa x0, y0, x1, y1, base)].
+# A base é a linha do chão do objeto: acima dela Yggnus fica atrás da peça.
+# A colisão (a grade do mapa) fica só no pé do objeto.
+# Sem formas, o recorte separa a peça pela cor do chão liso em volta; com
+# formas (em pixels da caixa: ("circulo", x, y, r) ou ("poligono", [(x, y),
+# ...])), a peça é a união delas, menos a borda da cor do chão.
+FRENTE = {
+    "r00_estrada": [("placa", 300, 152, 380, 229, 230, [
+        ("circulo", 41, 16, 11),
+        ("poligono", [(28, 27), (45, 27), (45, 77), (28, 77)]),
+        ("poligono", [(3, 44), (11, 35), (45, 35), (45, 52), (11, 52)]),
+        ("poligono", [(28, 26), (58, 26), (65, 34), (58, 42), (28, 42)]),
+        ("poligono", [(28, 44), (69, 44), (77, 52), (70, 61), (28, 61)]),
+    ])],
+    "r01_cruzamento": [("placa", 325, 138, 392, 197, 199, [])],
+}
+
+
+def frente(fundo, caixa, formas=()):
+    """A peça de [caixa] no fundo, sem o chão em volta."""
+    x0, y0, x1, y1 = caixa
+    im = np.asarray(fundo.convert("RGB")).astype(float)
+    pedaco = im[y0:y1, x0:x1]
+    chao = np.concatenate([im[y0:y1, max(0, x0 - 24):x0].reshape(-1, 3), im[y0:y1, x1:x1 + 18].reshape(-1, 3)])
+    d = np.linalg.norm(pedaco - np.median(chao, axis=0), axis=2)
+    if formas:
+        desenho = Image.new("L", (x1 - x0, y1 - y0), 0)
+        dr = ImageDraw.Draw(desenho)
+        for f in formas:
+            if f[0] == "circulo":
+                _, cx, cy, r = f
+                dr.ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
+            else:
+                dr.polygon(f[1], fill=255)
+        m = (np.asarray(desenho) > 0).astype(np.uint8)
+        # Tira a borda que ainda é chão (duas passadas).
+        for _ in range(2):
+            dentro = cv2.erode(m, np.ones((3, 3), np.uint8), borderType=cv2.BORDER_CONSTANT, borderValue=0)
+            m = m & ~((m > dentro) & (d < 45)).astype(np.uint8)
+    else:
+        m = cv2.morphologyEx((d > 48).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((2, 2), np.uint8))
+        n, lab, st, _ = cv2.connectedComponentsWithStats(m, connectivity=4)
+        if n > 1:
+            m = (lab == 1 + int(np.argmax(st[1:, 4]))).astype(np.uint8)
+        fora = m.copy()
+        cv2.floodFill(fora, np.zeros((m.shape[0] + 2, m.shape[1] + 2), np.uint8), (0, 0), 1)
+        m = m | (1 - fora)
+    return Image.fromarray(np.dstack([pedaco, m * 255]).astype(np.uint8), "RGBA")
 
 
 def _escala(tamanho):
@@ -305,6 +359,10 @@ def gerar(fundos, tamanhos, fontes):
             peca.crop((cx - r - 1, cy - r - 1, cx + r + 2, cy + r + 2)).save(os.path.join(OUT, nome + ".png"))
             itens.append({"tipo": "spin", "textura": nome, "centro": [cx + 0.5, cy + 0.5], "vel": vel,
                           "achata": 1.0, "pivo": [r + 1.5, r + 1.5]})
+        for nome_f, x0, y0, x1, y1, base, formas in FRENTE.get(room_id, []):
+            nome = "%s__frente_%s" % (room_id, nome_f)
+            frente(fundo, (x0, y0, x1, y1), formas).save(os.path.join(OUT, nome + ".png"))
+            itens.append({"tipo": "front", "textura": nome, "pos": [x0, y0], "base": base})
         for x, y in LUZES.get(room_id, []):
             itens.append({"tipo": "glow", "pos": [x, y], "raio": 14})
         for cx, cy, rx, ry in AGUA.get(room_id, []):
