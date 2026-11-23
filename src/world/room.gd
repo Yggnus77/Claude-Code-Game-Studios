@@ -26,7 +26,7 @@ const COLOR_FRAGMENT := Color("6fe0e0")
 const COLOR_OTHER := Color("5fa8a0")
 const COLOR_HIGHLIGHT := Color("ffffff")
 ## Entity kinds drawn by the room (enemies are their own nodes).
-const DRAWN_KINDS := ["chest", "mystery_clue", "npc", "interact", "checkpoint", "unique_fragment", "anchor", "push_block", "plate", "refill"]
+const DRAWN_KINDS := ["chest", "mystery_clue", "npc", "interact", "checkpoint", "unique_fragment", "anchor", "push_block", "plate", "refill", "examine"]
 ## Wall plates hang this far above their tile (they sit on the tall wall).
 const PLATE_LIFT := Vector2(0, -6)
 
@@ -35,6 +35,9 @@ var data: RoomData
 var state: GameState
 ## Callable(door: Dictionary) -> bool telling whether a door is open.
 var door_open: Callable = func(_door: Dictionary) -> bool: return true
+## Ids of the doors Yggnus stands next to (set by main); a painted "perto"
+## door shows open only while its id is here (assets/data/estados-salas.json).
+var near_doors: Dictionary = {}
 ## Entity id to outline (the one the player can interact with).
 var highlight_id := ""
 ## Raised state of push blocks pulled by the hook (by entity id).
@@ -87,6 +90,10 @@ var background: Texture2D
 ## Objects redrawn in the pictures' style for painted rooms
 ## (BACKGROUND_DIR/obj_<kind>.png), by kind.
 var painted_objects: Dictionary = {}
+## Objects a painted room draws from BACKGROUND_DIR/obj_<kind>.png instead
+## of the block sheet (tools/art/gerar_salas.py and objetos_pintados.py).
+const PAINTED_KINDS := ["bush", "bush_cut", "pot", "barreira", "chest", "chest_open", "clue", "refill",
+	"plate", "plate_hit", "marco", "marco_active"]
 ## Tall things (people, marcos) are child nodes so they sort by height on
 ## screen with Yggnus and the enemies (main and room use y-sort).
 const PROP_KINDS := ["npc", "checkpoint"]
@@ -117,6 +124,7 @@ func build(room_data: RoomData) -> void:
 	var themes: Array = _art.get("themes", [])
 	_theme = str(themes[_theme_row]) if _theme_row < themes.size() else ""
 	_props.clear()
+	near_doors = {}
 	_lights.clear()
 	torches.clear()
 	background = null
@@ -125,7 +133,7 @@ func build(room_data: RoomData) -> void:
 		background = load("%s/%s.png" % [BACKGROUND_DIR, bg])
 	painted_objects.clear()
 	if background != null:
-		for kind: String in ["bush", "bush_cut", "pot", "barreira"]:
+		for kind: String in PAINTED_KINDS:
 			var path := "%s/obj_%s.png" % [BACKGROUND_DIR, kind]
 			if ResourceLoader.exists(path):
 				painted_objects[kind] = load(path)
@@ -163,6 +171,16 @@ func build(room_data: RoomData) -> void:
 		ground.room = self
 		ground.z_index = -1  # under everything that sorts by height
 		add_child(ground)
+	if background != null:
+		# What moves in the picture (sails, gears, banners, flames, water).
+		var ambient := Ambient.new()
+		ambient.name = "Scenery"
+		ambient.z_index = -1
+		if ambient.setup(data.id):
+			add_child(ambient)
+		else:
+			ambient.free()
+		_build_fronts()
 	if _tiles and (background == null or is_dark()):
 		_add_lights()
 	queue_redraw()
@@ -415,6 +433,11 @@ func _draw_tile(at: Vector2i, kind: String, item: CanvasItem = null) -> void:
 func _draw_object(center: Vector2, kind: String, lift := Vector2.ZERO, item: CanvasItem = null) -> void:
 	if item == null:
 		item = self
+	if painted_objects.has(kind):
+		# The painted-style picture, standing on the tile like the block one.
+		var tex: Texture2D = painted_objects[kind]
+		item.draw_texture(tex, (center + lift - Vector2(tex.get_width() * 0.5, tex.get_height() - 6.0)).floor())
+		return
 	var col: int = (_art.get("object_cols", []) as Array).find(kind)
 	if col < 0:
 		return
@@ -459,6 +482,12 @@ func _build_torches() -> void:
 		torch.entity = e
 		torch.name = "Torch_%s" % str(e.get("id", "")).replace(".", "_")
 		torch.position = data.tile_center(Vector2i(int(t[0]), int(t[1])))
+		if is_painted_entity(e):
+			# A lamp of the picture: only the flame and its light are drawn,
+			# at "flame_at" (pixels from the tile's centre).
+			torch.painted = true
+			var f: Array = e.get("flame_at", [0, -12])
+			torch.flame_offset = Vector2(float(f[0]), float(f[1]))
 		var flag := torch.puzzle_flag()
 		torch.lit = state != null and not flag.is_empty() and state.has_flag(flag)
 		add_child(torch)
@@ -557,6 +586,10 @@ func _draw() -> void:
 				draw_circle(c + PLATE_LIFT, 2.0, COLOR_HIGHLIGHT)
 			"refill":
 				draw_rect(Rect2(c - Vector2(4, 7), Vector2(8, 11)), COLOR_INTERACT)
+			"examine":
+				if e.get("barrier") is Dictionary:
+					var b: Array = e["barrier"].get("tile", t)
+					draw_rect(Rect2(data.tile_center(Vector2i(int(b[0]), int(b[1]))) - Vector2(7, 7), Vector2(14, 14)), COLOR_DOOR_LOCKED)
 			_:
 				draw_circle(c, 3.0, COLOR_OTHER)
 		if str(e.get("id", "")) == highlight_id:
@@ -574,7 +607,23 @@ func _draw_art() -> void:
 	for door in data.doors:
 		var open := bool(door_open.call(door))
 		if background != null:
-			if not open:
+			# The picture shows the door in one state; the other one is a
+			# repainted copy of the doorway (tools/art/estados_salas.py).
+			var painted := painted_door_look(door, open)
+			if painted != "":
+				if painted == "barrier":
+					_draw_barrier(door)
+				elif painted != "picture":
+					var at: Array = door_states(data.id)[str(door["id"])][painted]["pos"]
+					draw_texture(state_texture(_state_name(door, painted)), Vector2(float(at[0]), float(at[1])))
+				continue
+			if is_cracked(door):
+				# The picture shows the crack; once blown, a drawn hole opens
+				# in it (fallback: a painted crack normally has its painted
+				# hole in estados-salas.json and never gets here).
+				if open:
+					_draw_hole(door)
+			elif not open:
 				_draw_barrier(door)
 			continue  # the picture already shows the way through
 		var look := "door_open" if open else ("door_cracked" if is_cracked(door) else "door_closed")
@@ -587,6 +636,12 @@ func _draw_art() -> void:
 		var c := data.tile_center(Vector2i(int(t[0]), int(t[1])))
 		var spent := is_spent(e)
 		if is_painted_entity(e):
+			if kind == "checkpoint" and state != null and str(state.checkpoint.get("entity_id", "")) == str(e.get("id", "")):
+				# The painted plate is the marco: once active it glows.
+				var area := Rect2(checkpoint_area(e))
+				var r := Rect2(area.position * data.tile_size, area.size * data.tile_size)
+				draw_rect(r.grow(-3), Color(1.0, 0.78, 0.4, 0.16))
+				draw_rect(r.grow(-3), Color(1.0, 0.85, 0.5, 0.5), false, 1.0)
 			kind = ""  # in the picture; only the highlight ring is drawn
 		match kind:
 			"chest":
@@ -609,18 +664,47 @@ func _draw_art() -> void:
 				_draw_object(c, "plate_hit" if plate_hit(e) else "plate", PLATE_LIFT)
 			"refill":
 				_draw_object(c, "refill")
+			"examine":
+				# A way the picture shows but the story keeps shut: the same
+				# barrier a closed door gets (map entity "barrier", door-shaped).
+				if e.get("barrier") is Dictionary:
+					_draw_barrier(e["barrier"])
 		if str(e.get("id", "")) == highlight_id:
 			draw_arc(c - Vector2(0, 4), 12.0, 0, TAU, 20, COLOR_HIGHLIGHT, 1.0)
 
 
 ## A closed way out of a painted room: a barrier across the door's span,
 ## standing on the door's own row.
-func _draw_barrier(door: Dictionary) -> void:
+## The middle of [param door]'s doorway: its tile, moved along the wall to
+## the centre of its span.
+func door_center(door: Dictionary) -> Vector2:
 	var t: Array = door.get("tile", [0, 0])
+	var span := maxi(1, int(door.get("span", 1)))
+	var across := Vector2(1, 0) if str(door.get("side", "")) in ["north", "south"] else Vector2(0, 1)
+	return data.tile_center(Vector2i(int(t[0]), int(t[1]))) + across * float(data.tile_size) * (span - 1) * 0.5
+
+
+## The painted "perto" doors (unlocked house doors) whose doorway is within
+## the reach in estados-salas.json of [param pos]: door id -> true. Main
+## puts the result in [member near_doors] every physics frame.
+func doors_near(pos: Vector2) -> Dictionary:
+	var near := {}
+	var states := door_states(data.id)
+	if states.is_empty():
+		return near
+	var reach := near_reach_tiles() * float(data.tile_size)
+	for door in data.doors:
+		var id := str(door.get("id", ""))
+		if bool(states.get(id, {}).get("perto", false)) and door_center(door).distance_to(pos) <= reach:
+			near[id] = true
+	return near
+
+
+func _draw_barrier(door: Dictionary) -> void:
 	var span := maxi(1, int(door.get("span", 1)))
 	var ts := float(data.tile_size)
 	var across := Vector2(1, 0) if str(door.get("side", "")) in ["north", "south"] else Vector2(0, 1)
-	var c := data.tile_center(Vector2i(int(t[0]), int(t[1]))) + across * ts * (span - 1) * 0.5
+	var c := door_center(door)
 	var tex: Texture2D = painted_objects.get("barreira")
 	if tex == null:
 		_draw_object(c, "door_closed")
@@ -632,6 +716,26 @@ func _draw_barrier(door: Dictionary) -> void:
 	else:  # an east or west way out: the barrier seen from its end
 		draw_texture_rect_region(tex, Rect2(c - Vector2(5, tex.get_height() - 6.0), Vector2(10, tex.get_height())),
 			Rect2(Vector2(3, 0), Vector2(10, tex.get_height())))
+
+
+## A cracked wall of a painted room after the blast: a dark broken arch
+## in the wall above the door's span, with fallen stones at its foot.
+func _draw_hole(door: Dictionary) -> void:
+	var t: Array = door.get("tile", [0, 0])
+	var span := maxi(1, int(door.get("span", 1)))
+	var ts := float(data.tile_size)
+	var foot := data.tile_center(Vector2i(int(t[0]), int(t[1]))) + Vector2(ts * (span - 1) * 0.5, -ts * 0.5)
+	var half := ts * span * 0.5 - 2.0
+	var pts := PackedVector2Array()
+	for i in 13:  # a ragged arch: the rim jumps in and out by a pixel or two
+		var a := PI + PI * i / 12.0
+		var jag := 1.5 if i % 2 == 0 else -1.0
+		pts.append(foot + Vector2(cos(a) * (half + jag), sin(a) * (half * 2.4 + jag)))
+	draw_colored_polygon(pts, Color("140c12"))
+	draw_polyline(pts, Color("3a2a2e"), 1.0)
+	for k: Vector3 in [Vector3(-half + 2, 1, 3), Vector3(-3, 2, 2.5), Vector3(half - 4, 1, 3.5), Vector3(4, 3, 2)]:
+		draw_circle(foot + Vector2(k.x, k.y), k.z, Color("6a5a5e"))
+		draw_circle(foot + Vector2(k.x - 0.5, k.y - 0.8), k.z * 0.5, Color("8a7a7a"))
 
 
 ## Works out once per build which picture each cell shows (the ground layer
@@ -777,14 +881,153 @@ func _draw_shadows(item: CanvasItem) -> void:
 					item.draw_rect(Rect2(o + Vector2(i, 0), Vector2(1, ts)), Color(0.06, 0.03, 0.05, 0.3 * (1.0 - i / 4.0)))
 
 
+## Tall painted objects (a signpost) cut from the picture and sorted by
+## height with everything that stands, so Yggnus walks behind them
+## (assets/data/animacoes-salas.json "front": pos, base = the object's
+## ground line).
+func _build_fronts() -> void:
+	for it: Dictionary in Ambient.pieces_for(data.id):
+		if str(it.get("tipo", "")) != "front":
+			continue
+		var path := "%s/%s.png" % [Ambient.ANIM_DIR, str(it.get("textura", ""))]
+		if not ResourceLoader.exists(path):
+			continue
+		var pos: Array = it["pos"]
+		var base := float(it.get("base", pos[1]))
+		var sprite := Sprite2D.new()
+		sprite.name = "Front_" + str(it["textura"])
+		sprite.texture = load(path)
+		sprite.centered = false
+		sprite.position = Vector2(float(pos[0]), base)
+		sprite.offset = Vector2(0, float(pos[1]) - base)
+		add_child(sprite)
+
+
+## The tiles of the marco [param e] that activate it when stepped on: its
+## own tile, or the map's "area" [x0, y0, x1, y1] (inclusive) for a plate
+## painted larger than one tile.
+static func checkpoint_area(e: Dictionary) -> Rect2i:
+	var a: Array = e.get("area", [])
+	if a.size() == 4:
+		return Rect2i(int(a[0]), int(a[1]), int(a[2]) - int(a[0]) + 1, int(a[3]) - int(a[1]) + 1)
+	var t: Array = e.get("tile", [0, 0])
+	return Rect2i(int(t[0]), int(t[1]), 1, 1)
+
+
 ## Draws a tall entity on its own node (see [constant PROP_KINDS]).
 func draw_prop(prop: Node2D, e: Dictionary) -> void:
 	var kind := str(e.get("kind", ""))
 	if kind == "checkpoint":
 		var active := state != null and str(state.checkpoint.get("entity_id", "")) == str(e.get("id", ""))
 		_draw_object(Vector2.ZERO, "marco_active" if active else "marco", Vector2.ZERO, prop)
+	elif e.has("look"):
+		# A person drawn like Yggnus (tools/art/npcs_referencia.py), feet on
+		# the tile, with a soft shadow.
+		var tex := npc_texture(str(e["look"]))
+		if tex != null:
+			var shadow := PackedVector2Array()
+			for i in 12:
+				shadow.append(Vector2(cos(i * TAU / 12.0) * 7.0, 5.0 + sin(i * TAU / 12.0) * 2.5))
+			prop.draw_colored_polygon(shadow, Color(0.08, 0.05, 0.1, 0.35))
+			prop.draw_texture(tex, Vector2(-tex.get_width() * 0.5, 6.0 - tex.get_height()).floor())
+		else:
+			_draw_object(Vector2.ZERO, kind, Vector2.ZERO, prop)
 	else:
 		_draw_object(Vector2.ZERO, kind, Vector2.ZERO, prop)
+
+
+## The painted door states, written by tools/art/estados_salas.py.
+const STATES_PATH := "res://assets/data/estados-salas.json"
+## Where the repainted doorways of [constant STATES_PATH] live.
+const STATES_DIR := "res://assets/art/salas/estados"
+## Reach of a "perto" door when the file has none, in tiles.
+const NEAR_REACH_DEFAULT := 2.5
+# Loaded once per run: the file only changes when the art is rebuilt.
+static var _states: Dictionary = {}
+static var _states_loaded := false
+static var _state_textures: Dictionary = {}
+
+
+## The painted states of [param room_id]'s doors (door id -> {"pintada":
+## the state the picture shows, "aberta"/"fechada": {"textura", "pos"}}).
+static func door_states(room_id: String) -> Dictionary:
+	_load_states()
+	var states: Variant = _states.get(room_id, {})
+	return states if states is Dictionary else {}
+
+
+static func _load_states() -> void:
+	if not _states_loaded:
+		_states_loaded = true
+		if FileAccess.file_exists(STATES_PATH):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(STATES_PATH))
+			if parsed is Dictionary:
+				_states = parsed
+			else:
+				push_warning("Room: %s is not a JSON object; painted doors fall back to barriers" % STATES_PATH)
+
+
+## How close Yggnus must be to a "perto" door for it to open, in tiles
+## (estados-salas.json "_alcance_perto").
+static func near_reach_tiles() -> float:
+	_load_states()
+	var v: Variant = _states.get("_alcance_perto", NEAR_REACH_DEFAULT)
+	return float(v) if v is float or v is int else NEAR_REACH_DEFAULT
+
+
+## What the painted room shows at [param door] when [param open] says
+## whether the game lets Yggnus through: "" when the door has no painted
+## states (the generic crack/barrier rules apply), "picture" when the
+## background already shows it right, "aberta"/"fechada" for the repainted
+## doorway to draw over it. When that repaint is missing it warns and
+## shows a barrier for a closed way (an open one keeps the picture).
+## A "perto" door has no lock: it shows open only while Yggnus stands by it
+## ([member near_doors]), like a house door, and shuts behind him.
+func painted_door_look(door: Dictionary, open: bool) -> String:
+	var art := door_states(data.id).get(str(door.get("id", "")), {}) as Dictionary
+	if art.is_empty():
+		return ""
+	if open and bool(art.get("perto", false)):
+		open = near_doors.has(str(door.get("id", "")))
+	var want := "aberta" if open else "fechada"
+	if str(art.get("pintada", "")) == want:
+		return "picture"
+	if state_texture(_state_name(door, want)) != null:
+		return want
+	# The repaint is missing (a broken build): keep the way readable.
+	push_warning("Room: no painted '%s' state for %s" % [want, door.get("id", "")])
+	return "barrier" if not open else "picture"
+
+
+func _state_name(door: Dictionary, look: String) -> String:
+	var piece: Dictionary = door_states(data.id).get(str(door.get("id", "")), {}).get(look, {})
+	return str(piece.get("textura", ""))
+
+
+## A repainted door state by name, kept referenced (null when missing).
+static func state_texture(textura: String) -> Texture2D:
+	if textura.is_empty():
+		return null
+	if not _state_textures.has(textura):
+		var path := "%s/%s.png" % [STATES_DIR, textura]
+		_state_textures[textura] = load(path) if ResourceLoader.exists(path) else null
+	return _state_textures[textura]
+
+
+# Figures by look, kept referenced so they are not freed after a draw.
+static var _npc_textures: Dictionary = {}
+
+
+## The picture of an NPC by its map "look" (assets/art/personagens/npc_<look>.png).
+## Kept in [member _npc_textures]: a drawn texture must outlive the draw call
+## (a freed one is drawn as a white box).
+static func npc_texture(look: String) -> Texture2D:
+	if not _npc_textures.has(look):
+		var path := "res://assets/art/personagens/npc_%s.png" % look
+		_npc_textures[look] = load(path) if ResourceLoader.exists(path) else null
+	return _npc_textures[look]
+
+
 
 
 class Ground extends Node2D:

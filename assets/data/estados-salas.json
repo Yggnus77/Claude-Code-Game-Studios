@@ -1,0 +1,214 @@
+{
+ "t00_base": {
+  "door.t00_base.t01_guardas": {
+   "pintada": "fechada",
+   "perto": false,
+   "aberta": {
+    "textura": "t00_base__cadeado_aberta",
+    "pos": [
+     278,
+     19
+    ]
+   }
+  },
+  "door.t07_igris.t00_base": {
+   "pintada": "aberta",
+   "perto": false,
+   "fechada": {
+    "textura": "t00_base__leste_fechada",
+    "pos": [
+     480,
+     304
+    ]
+   }
+  }
+ },
+ "t01_guardas": {
+  "door.t01_guardas.t02_oficina": {
+   "pintada": "fechada",
+   "perto": false,
+   "aberta": {
+    "textura": "t01_guardas__norte_aberta",
+    "pos": [
+     288,
+     26
+    ]
+   }
+  },
+  "door.t01_guardas.t03_treino": {
+   "pintada": "aberta",
+   "perto": false,
+   "fechada": {
+    "textura": "t01_guardas__leste_fechada",
+    "pos": [
+     470,
+     299
+    ]
+   }
+  }
+ },
+ "t04_pesos": {
+  "door.t04_pesos.t05_sinos": {
+   "pintada": "fechada",
+   "perto": false,
+   "aberta": {
+    "textura": "t04_pesos__norte_aberta",
+    "pos": [
+     294,
+     28
+    ]
+   }
+  }
+ },
+ "t05_sinos": {
+  "door.t05_sinos.t06_marco": {
+   "pintada": "fechada",
+   "perto": false,
+   "aberta": {
+    "textura": "t05_sinos__norte_aberta",
+    "pos": [
+     298,
+     30
+    ]
+   }
+  }
+ },
+ "t06_marco": {
+  "door.t06_marco.t07_igris": {
+   "pintada": "fechada",
+   "perto": false,
+   "aberta": {
+    "textura": "t06_marco__norte_aberta",
+    "pos": [
+     291,
+     30
+    ]
+   }
+  },
+  "door.t05_sinos.t06_marco": {
+   "pintada": "fechada",
+   "perto": false,
+   "aberta": {
+    "textura": "t06_marco__sul_aberta",
+    "pos": [
+     283,
+     288
+    ]
+   }
+  },
+  "door.t06_marco.t08_mirante": {
+   "pintada": "fechada",
+   "perto": false,
+   "aberta": {
+    "textura": "t06_marco__mirante_aberta",
+    "pos": [
+     474,
+     288
+    ]
+   }
+  }
+ },
+ "t02_oficina": {
+  "door.t01_guardas.t02_oficina": {
+   "pintada": "fechada",
+   "perto": false,
+   "aberta": {
+    "textura": "t02_oficina__sul_aberta",
+    "pos": [
+     287,
+     272
+    ]
+   }
+  }
+ },
+ "t03_treino": {
+  "door.t03_treino.t04_pesos": {
+   "pintada": "fechada",
+   "perto": true,
+   "aberta": {
+    "textura": "t03_treino__norte_aberta",
+    "pos": [
+     299,
+     11
+    ]
+   }
+  }
+ },
+ "v00_oficina": {
+  "door.v00_oficina.v01_praca": {
+   "pintada": "fechada",
+   "perto": true,
+   "aberta": {
+    "textura": "v00_oficina__rua_aberta",
+    "pos": [
+     292,
+     291
+    ]
+   }
+  }
+ },
+ "v01_praca": {
+  "door.v00_oficina.v01_praca": {
+   "pintada": "fechada",
+   "perto": true,
+   "aberta": {
+    "textura": "v01_praca__oficina_aberta",
+    "pos": [
+     169,
+     52
+    ]
+   }
+  },
+  "door.v01_praca.r00_estrada": {
+   "pintada": "aberta",
+   "perto": false,
+   "fechada": {
+    "textura": "v01_praca__estrada_fechada",
+    "pos": [
+     290,
+     4
+    ]
+   }
+  }
+ },
+ "_alcance_perto": 2.5,
+ "r02_bomba": {
+  "door.r02_bomba.r03_poco": {
+   "pintada": "aberta",
+   "perto": false,
+   "fechada": {
+    "textura": "r02_bomba__sul_fechada",
+    "pos": [
+     264,
+     295
+    ]
+   }
+  }
+ },
+ "t07_igris": {
+  "door.t07_igris.t00_base": {
+   "pintada": "aberta",
+   "perto": false,
+   "fechada": {
+    "textura": "t07_igris__oeste_fechada",
+    "pos": [
+     122,
+     319
+    ]
+   }
+  }
+ },
+ "r03_poco": {
+  "door.r03_poco.r04_adega": {
+   "pintada": "fechada",
+   "perto": false,
+   "aberta": {
+    "textura": "r03_poco__rachadura_aberta",
+    "pos": [
+     310,
+     68
+    ]
+   }
+  }
+ }
+}

@@ -101,7 +101,7 @@ func test_whole_stretch_with_every_scene_skipped() -> void:
 	_enter("v01_praca")
 	var road: Dictionary = main.room.data.doors[1]
 	assert_true(main.is_door_open(road), "the road out is open after p07")
-	p.respawn_at(main.room.data.tile_center(Vector2i(7, 13)))
+	p.respawn_at(main.room.data.tile_center(Vector2i(7, 14)))
 	p.motor.facing = Vector2.UP
 	assert_eq(main.interact(), "checkpoint", "marco used")
 	assert_eq(await _skip_scenes(), ["p08"], "first marco scene")
@@ -163,7 +163,7 @@ func test_the_sword_on_yame_says_to_cut_the_bindings() -> void:
 	await _frames(20)
 	assert_eq(main.prologue.bindings_left(main.state).size(), 3, "Yame takes nothing, bindings untouched")
 	assert_eq(main.playtest.refused.get("espada em Yame Black", 0), 1, "one swing, one notice")
-	assert_true(main.hud._toast.text.contains("amarras"), "the player is told what to hit")
+	assert_true(main.hud._toast.text.contains("correntes"), "the player is told what to hit")
 
 
 ## Teste do usuário (2026-11-07): após morrer na invasão e voltar no marco da
@@ -179,4 +179,4 @@ func test_objective_in_the_square_during_invasion_says_go_back() -> void:
 	main.load_room("v00_oficina")
 	await _frames(2)
 	line = main.hud._objective.text
-	assert_true(line.contains("Corte as amarras"), "workshop: cut the bindings (got '%s')" % line)
+	assert_true(line.contains("Quebre as correntes"), "workshop: cut the bindings (got '%s')" % line)
