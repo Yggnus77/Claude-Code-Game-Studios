@@ -35,6 +35,9 @@ var data: RoomData
 var state: GameState
 ## Callable(door: Dictionary) -> bool telling whether a door is open.
 var door_open: Callable = func(_door: Dictionary) -> bool: return true
+## Ids of the doors Yggnus stands next to (set by main); a painted "perto"
+## door shows open only while its id is here (assets/data/estados-salas.json).
+var near_doors: Dictionary = {}
 ## Entity id to outline (the one the player can interact with).
 var highlight_id := ""
 ## Raised state of push blocks pulled by the hook (by entity id).
@@ -121,6 +124,7 @@ func build(room_data: RoomData) -> void:
 	var themes: Array = _art.get("themes", [])
 	_theme = str(themes[_theme_row]) if _theme_row < themes.size() else ""
 	_props.clear()
+	near_doors = {}
 	_lights.clear()
 	torches.clear()
 	background = null
@@ -603,8 +607,20 @@ func _draw_art() -> void:
 	for door in data.doors:
 		var open := bool(door_open.call(door))
 		if background != null:
+			# The picture shows the door in one state; the other one is a
+			# repainted copy of the doorway (tools/art/estados_salas.py).
+			var painted := painted_door_look(door, open)
+			if painted != "":
+				if painted == "barrier":
+					_draw_barrier(door)
+				elif painted != "picture":
+					var at: Array = door_states(data.id)[str(door["id"])][painted]["pos"]
+					draw_texture(state_texture(_state_name(door, painted)), Vector2(float(at[0]), float(at[1])))
+				continue
 			if is_cracked(door):
-				# The picture shows the crack; once blown, a hole opens in it.
+				# The picture shows the crack; once blown, a drawn hole opens
+				# in it (fallback: a painted crack normally has its painted
+				# hole in estados-salas.json and never gets here).
 				if open:
 					_draw_hole(door)
 			elif not open:
@@ -659,12 +675,36 @@ func _draw_art() -> void:
 
 ## A closed way out of a painted room: a barrier across the door's span,
 ## standing on the door's own row.
-func _draw_barrier(door: Dictionary) -> void:
+## The middle of [param door]'s doorway: its tile, moved along the wall to
+## the centre of its span.
+func door_center(door: Dictionary) -> Vector2:
 	var t: Array = door.get("tile", [0, 0])
+	var span := maxi(1, int(door.get("span", 1)))
+	var across := Vector2(1, 0) if str(door.get("side", "")) in ["north", "south"] else Vector2(0, 1)
+	return data.tile_center(Vector2i(int(t[0]), int(t[1]))) + across * float(data.tile_size) * (span - 1) * 0.5
+
+
+## The painted "perto" doors (unlocked house doors) whose doorway is within
+## the reach in estados-salas.json of [param pos]: door id -> true. Main
+## puts the result in [member near_doors] every physics frame.
+func doors_near(pos: Vector2) -> Dictionary:
+	var near := {}
+	var states := door_states(data.id)
+	if states.is_empty():
+		return near
+	var reach := near_reach_tiles() * float(data.tile_size)
+	for door in data.doors:
+		var id := str(door.get("id", ""))
+		if bool(states.get(id, {}).get("perto", false)) and door_center(door).distance_to(pos) <= reach:
+			near[id] = true
+	return near
+
+
+func _draw_barrier(door: Dictionary) -> void:
 	var span := maxi(1, int(door.get("span", 1)))
 	var ts := float(data.tile_size)
 	var across := Vector2(1, 0) if str(door.get("side", "")) in ["north", "south"] else Vector2(0, 1)
-	var c := data.tile_center(Vector2i(int(t[0]), int(t[1]))) + across * ts * (span - 1) * 0.5
+	var c := door_center(door)
 	var tex: Texture2D = painted_objects.get("barreira")
 	if tex == null:
 		_draw_object(c, "door_closed")
@@ -894,6 +934,84 @@ func draw_prop(prop: Node2D, e: Dictionary) -> void:
 			_draw_object(Vector2.ZERO, kind, Vector2.ZERO, prop)
 	else:
 		_draw_object(Vector2.ZERO, kind, Vector2.ZERO, prop)
+
+
+## The painted door states, written by tools/art/estados_salas.py.
+const STATES_PATH := "res://assets/data/estados-salas.json"
+## Where the repainted doorways of [constant STATES_PATH] live.
+const STATES_DIR := "res://assets/art/salas/estados"
+## Reach of a "perto" door when the file has none, in tiles.
+const NEAR_REACH_DEFAULT := 2.5
+# Loaded once per run: the file only changes when the art is rebuilt.
+static var _states: Dictionary = {}
+static var _states_loaded := false
+static var _state_textures: Dictionary = {}
+
+
+## The painted states of [param room_id]'s doors (door id -> {"pintada":
+## the state the picture shows, "aberta"/"fechada": {"textura", "pos"}}).
+static func door_states(room_id: String) -> Dictionary:
+	_load_states()
+	var states: Variant = _states.get(room_id, {})
+	return states if states is Dictionary else {}
+
+
+static func _load_states() -> void:
+	if not _states_loaded:
+		_states_loaded = true
+		if FileAccess.file_exists(STATES_PATH):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(STATES_PATH))
+			if parsed is Dictionary:
+				_states = parsed
+			else:
+				push_warning("Room: %s is not a JSON object; painted doors fall back to barriers" % STATES_PATH)
+
+
+## How close Yggnus must be to a "perto" door for it to open, in tiles
+## (estados-salas.json "_alcance_perto").
+static func near_reach_tiles() -> float:
+	_load_states()
+	var v: Variant = _states.get("_alcance_perto", NEAR_REACH_DEFAULT)
+	return float(v) if v is float or v is int else NEAR_REACH_DEFAULT
+
+
+## What the painted room shows at [param door] when [param open] says
+## whether the game lets Yggnus through: "" when the door has no painted
+## states (the generic crack/barrier rules apply), "picture" when the
+## background already shows it right, "aberta"/"fechada" for the repainted
+## doorway to draw over it. When that repaint is missing it warns and
+## shows a barrier for a closed way (an open one keeps the picture).
+## A "perto" door has no lock: it shows open only while Yggnus stands by it
+## ([member near_doors]), like a house door, and shuts behind him.
+func painted_door_look(door: Dictionary, open: bool) -> String:
+	var art := door_states(data.id).get(str(door.get("id", "")), {}) as Dictionary
+	if art.is_empty():
+		return ""
+	if open and bool(art.get("perto", false)):
+		open = near_doors.has(str(door.get("id", "")))
+	var want := "aberta" if open else "fechada"
+	if str(art.get("pintada", "")) == want:
+		return "picture"
+	if state_texture(_state_name(door, want)) != null:
+		return want
+	# The repaint is missing (a broken build): keep the way readable.
+	push_warning("Room: no painted '%s' state for %s" % [want, door.get("id", "")])
+	return "barrier" if not open else "picture"
+
+
+func _state_name(door: Dictionary, look: String) -> String:
+	var piece: Dictionary = door_states(data.id).get(str(door.get("id", "")), {}).get(look, {})
+	return str(piece.get("textura", ""))
+
+
+## A repainted door state by name, kept referenced (null when missing).
+static func state_texture(textura: String) -> Texture2D:
+	if textura.is_empty():
+		return null
+	if not _state_textures.has(textura):
+		var path := "%s/%s.png" % [STATES_DIR, textura]
+		_state_textures[textura] = load(path) if ResourceLoader.exists(path) else null
+	return _state_textures[textura]
 
 
 # Figures by look, kept referenced so they are not freed after a draw.

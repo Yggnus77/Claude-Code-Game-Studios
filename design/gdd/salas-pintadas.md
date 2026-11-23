@@ -59,11 +59,12 @@ ela, falo com o mercador na barraca e corto os arbustos."
    `"flame_at"` (posição do vidro a partir do centro da célula) e o jogo só
    desenha a chama e a luz quando acesa.
 11. O que o aviso diz, a pintura mostra: um portão que o jogo diz fechado é
-   pintado fechado (`GRADES` em `gerar_salas.py` baixa uma grade de ferro
-   no vão do portão da cidade na estrada e no cruzamento).
+   pintado fechado (`PORTOES` em `gerar_salas.py` fecha o vão do portão da
+   cidade na estrada e no cruzamento com as folhas de madeira da porta de
+   baixo da antecâmara, recortadas da referência original da t06; a grade de ferro de antes parecia colada, pedido de 2026-11-23).
 11b. Uma parede rachada pintada (`"cracked": true`) não ganha barreira: a
-   rachadura já está na imagem. Depois da explosão o jogo abre um buraco
-   escuro no lugar.
+   rachadura já está na imagem. Depois da explosão aparece o buraco pintado
+   (regra 17).
 12. Um salvamento feito antes de a sala ser redesenhada pode estar numa
    célula que agora é parede: ele continua válido e o jogo põe Yggnus na
    entrada padrão da sala.
@@ -101,6 +102,26 @@ ela, falo com o mercador na barraca e corto os arbustos."
    placa por cima e, quando ativo, só acende um brilho sobre a pintada.
    Um marco desenhado pelo jogo fica em calçamento livre, sem cobrir
    detalhe da pintura.
+17. Pintura com estados (pedido de 2026-11-23: "se depois eu vou pegar uma
+   chave para abrir, aí sim essa porta abre e permanece aberta"). Cada
+   porta pintada tem os dois estados na própria pintura; o jogo nunca cola
+   faixa listrada sobre ela. `tools/art/estados_salas.py` grava
+   `assets/data/estados-salas.json` (sala → porta → `pintada`, o estado que
+   a imagem mostra, e o outro estado como recorte em
+   `assets/art/salas/estados/`) e `Room.painted_door_look` escolhe:
+   - porta pintada fechada que abre (chave, guardas, sinos, chefe): a porta
+     pintada enquanto trancada; destravada, o recorte "aberta" (folhas
+     abertas e o corredor aceso), e assim fica, porque a trava é salva;
+   - passagem pintada aberta que o jogo fecha (tochas, gancho, Igris,
+     estrada da praça antes de p07): o recorte "fechada", a mesma porta da
+     antecâmara recortada do fundo já reduzido da t06 (`FONTE_FECHADA`),
+     no tamanho do vão, até a condição;
+   - porta de casa sem trava (`perto`: oficina de Exódia, torre do
+     treino): fechada como pintada e abre só com Yggnus a até
+     `ALCANCE_PERTO` células do meio do vão, fechando quando ele se afasta;
+   - parede rachada: a rachadura pintada e, depois da Carga, o buraco
+     pintado com entulho.
+   A barreira listrada só aparece se faltar o recorte (falha de build).
 
 ### 3.1 Praça de Versalhes
 
@@ -283,7 +304,11 @@ arte `tools/art/gerar_salas.py` → `assets/art/salas/`. Depende das
 referências do jogador em `design/art/referencias/salas/`. O cenário em
 movimento depende de `tools/art/animacoes_salas.py` (chamado por
 `gerar_salas.py`; usa numpy e OpenCV, licenças BSD e Apache 2.0) e de
-`Ambient`, que `Room.build` cria. Os NPCs dependem de
+`Ambient`, que `Room.build` cria. Os estados das portas dependem de
+`tools/art/estados_salas.py` (chamado por `gerar_salas.py`), de
+`Main.is_door_open` (as travas salvas), de `Room.doors_near` (chamado por
+`Main._update_near_doors`) e do fantasma da troca de tela, que mantém as
+portas como Yggnus as deixou. Os NPCs dependem de
 `tools/art/npcs_referencia.py` e de `design/art/referencias/personagens/`.
 
 ## 7. Parâmetros ajustáveis
@@ -307,6 +332,12 @@ movimento depende de `tools/art/animacoes_salas.py` (chamado por
 | npcs_referencia.py | EXODIA / MECANICA | 28 × 41 px desenhados à mão | altura 38–44 (Yggnus tem 42) |
 | animacoes_salas.py | FRENTE | placas da estrada e do cruzamento | caixa, base e formas por objeto |
 | mapa | checkpoint.area | [18, 11, 21, 12] (torre) | as células da placa pintada |
+| estados_salas.py | ESTADOS | vão em arco de cada porta pintada fechada | o arco da pintura ±2 px |
+| estados_salas.py | FECHADAS | vão e pé do portão de cada passagem aberta | a largura entre os pilares |
+| estados_salas.py | QUEBRADAS | buraco do poço 40 × 50 px | 30–50 de largura |
+| estados_salas.py | PERTO | portas de casa que abrem com Yggnus perto | só portas sem trava |
+| estados_salas.py | ALCANCE_PERTO (json `_alcance_perto`) | 2,5 células do meio do vão | 1,5–4 (menos: a porta abre em cima dele) |
+| gerar_salas.py | PORTOES | vão do portão da cidade | o arco de pedra pintado |
 
 ## 8. Critérios de aceitação
 
@@ -338,3 +369,16 @@ movimento depende de `tools/art/animacoes_salas.py` (chamado por
    ativa o marco e ela brilha.
 15. Exódia e a Mecânica do Cais têm rosto legível e o mesmo acabamento de
    Yggnus lado a lado (`production/qa/evidence/ambiente/22_*`).
+16. A porta do cadeado da torre aparece pintada fechada, sem faixa; depois
+   da chave aparece aberta com o corredor aceso e continua assim ao voltar
+   (`23_*`, `24_*`).
+17. A estrada da praça mostra um portão de madeira fechado antes de p07 e a
+   estrada pintada depois (`25_*`, `26_*`); a passagem de Igris na torre
+   mostra o portão fechado antes de t11 (`30_*`).
+18. A porta da oficina fica fechada com Yggnus longe e abre quando ele
+   chega a até 2,5 células (`27_*`, `28_*`).
+19. Os portões da cidade na estrada e no cruzamento são portas de madeira
+   fechadas, sem grade (`29_*`); a rachadura do poço vira um buraco pintado
+   depois da Carga (`31_*`).
+20. `test_every_painted_door_state_has_its_picture_on_a_real_door` passa:
+   as 17 portas pintadas têm o outro estado dentro da sala.

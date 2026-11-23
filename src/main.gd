@@ -1236,6 +1236,7 @@ func _physics_process(delta: float) -> void:
 		room.queue_redraw()
 	_pick_up_fragments()
 	_step_on_checkpoints()
+	_update_near_doors()
 	_check_doors()
 
 
@@ -1649,6 +1650,15 @@ func _activate_checkpoint(e: Dictionary) -> String:
 	return "checkpoint"
 
 
+## Tells the room which painted unlocked doors Yggnus stands by, so one
+## opens as he walks up to it and closes once he walks away.
+func _update_near_doors() -> void:
+	var near := room.doors_near(player.global_position)
+	if near != room.near_doors:
+		room.near_doors = near
+		room.queue_redraw()
+
+
 ## A marco is a plate on the floor: stepping on it activates it (map
 ## "area": [x0, y0, x1, y1] for a plate painted larger than one tile).
 func _step_on_checkpoints() -> void:
@@ -1852,6 +1862,7 @@ func _slide_to(door: Dictionary, target: Vector2i) -> void:
 	var old_top := room.top_extent()
 	var old_door := old_data.tile_center(_door_tile(door))
 	var spent := _broken_breakables()
+	var near_before := room.near_doors  # the ghost shows the doors as left
 	var cam := player.camera
 	var old_center := cam.get_screen_center_position()
 	load_room(str(door["target_room"]), target, false)
@@ -1862,6 +1873,8 @@ func _slide_to(door: Dictionary, target: Vector2i) -> void:
 	add_child(ghost)
 	move_child(ghost, 0)
 	ghost.build(old_data)
+	ghost.near_doors = near_before
+	ghost.queue_redraw()
 	ghost.name = "SlideGhost"  # build() names it after the room
 	# Drawn only: no walls or pots to hit, the bushes and pots look as the
 	# player left them, and one ambient colour and set of lights (the new

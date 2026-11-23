@@ -184,3 +184,21 @@ Spec: `design/gdd/salas-pintadas.md`. Build: teste20 (inclui teste19).
   (os três vistos falhando antes da correção).
 - Suíte completa: 324 de 324 (mais `test_stepping_again_on_the_active_marco_does_nothing`).
 - Evidência: `production/qa/evidence/ambiente/22_*.png`.
+
+## 2026-11-23: pintura com estados (teste31)
+
+- 17 portas pintadas com os dois estados na própria pintura
+  (`tools/art/estados_salas.py`, `assets/data/estados-salas.json`):
+  portas fechadas que abrem com corredor aceso (torre e vila), portões de
+  madeira nas passagens que o jogo fecha (bomba, torre, Igris, estrada da
+  praça), porta de casa que abre com Yggnus perto, buraco pintado no poço.
+- Portões da cidade (estrada e cruzamento): grade de ferro trocada por
+  folhas de madeira fechadas pintadas.
+- Sem faixa listrada sobre porta pintada; ela só aparece se faltar o recorte.
+- Testes novos: `test_every_painted_door_state_has_its_picture_on_a_real_door`,
+  `test_a_locked_painted_door_shows_the_picture_and_opens_into_the_repaint`,
+  `test_a_passage_painted_open_gets_a_closed_gate_until_it_opens`,
+  `test_an_unlocked_house_door_opens_only_while_yggnus_is_by_it`,
+  `test_the_blown_crack_is_a_painted_hole`.
+- Suíte completa: 329 de 329.
+- Evidência: `production/qa/evidence/ambiente/23_*` a `32_*`.

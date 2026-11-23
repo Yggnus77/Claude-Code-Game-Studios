@@ -333,3 +333,103 @@ func test_signposts_block_only_at_their_foot_and_hide_yggnus_behind_them() -> vo
 		var front := room.get_node_or_null("Front_%s__frente_placa" % id) as Sprite2D
 		assert_true(front != null and front.texture != null, "%s: the sign stands in front of Yggnus" % id)
 		room.free()
+
+
+func test_every_painted_door_state_has_its_picture_on_a_real_door() -> void:
+	# User request (2026-11-23): a gate the game keeps shut must look shut,
+	# and open for good once unlocked, in the painting itself.
+	var all := {}
+	for id: String in ["t00_base", "t01_guardas", "t02_oficina", "t03_treino", "t04_pesos", "t05_sinos", "t06_marco", "t07_igris", "v00_oficina", "v01_praca", "r02_bomba", "r03_poco"]:
+		var states := Room.door_states(id)
+		assert_true(not states.is_empty(), "%s has painted door states" % id)
+		var data := RoomData.load_room(id)
+		var ids := {}
+		for door in data.doors:
+			ids[str(door["id"])] = true
+		for door_id: String in states:
+			var art: Dictionary = states[door_id]
+			assert_true(ids.has(door_id), "%s: %s is a door of the map" % [id, door_id])
+			var shown := str(art.get("pintada", ""))
+			assert_true(shown == "aberta" or shown == "fechada", "%s: the picture shows a state" % door_id)
+			var other := "fechada" if shown == "aberta" else "aberta"
+			var piece: Dictionary = art.get(other, {})
+			var tex := Room.state_texture(str(piece.get("textura", "")))
+			assert_true(tex != null, "%s: the %s repaint exists" % [door_id, other])
+			if tex != null:
+				var at: Array = piece["pos"]
+				var size := Vector2(data.width * data.tile_size, data.height * data.tile_size)
+				assert_true(Rect2(Vector2.ZERO, size).encloses(Rect2(Vector2(float(at[0]), float(at[1])), tex.get_size())), "%s: the repaint sits inside the room" % door_id)
+			all[id + "|" + door_id] = true
+	assert_true(all.size() == 17, "every painted doorway mapped (%d)" % all.size())
+
+
+func test_a_locked_painted_door_shows_the_picture_and_opens_into_the_repaint() -> void:
+	# The tower key door is painted shut with its padlock: locked, the room
+	# draws nothing over it (no striped barrier); unlocked, the open doorway.
+	var room := _room("t00_base")
+	var door := {}
+	for d in room.data.doors:
+		if str(d["id"]) == "door.t00_base.t01_guardas":
+			door = d
+	assert_true(room.painted_door_look(door, false) == "picture", "locked: the painted padlock door")
+	assert_true(room.painted_door_look(door, true) == "aberta", "unlocked: the open doorway")
+	room.free()
+
+
+func test_a_passage_painted_open_gets_a_closed_gate_until_it_opens() -> void:
+	var room := _room("v01_praca")
+	var road := {}
+	for d in room.data.doors:
+		if str(d["id"]) == "door.v01_praca.r00_estrada":
+			road = d
+	assert_true(room.painted_door_look(road, false) == "fechada", "closed: the painted wooden gate")
+	assert_true(room.painted_door_look(road, true) == "picture", "open: the road as painted")
+	room.free()
+
+
+func test_an_unlocked_house_door_opens_only_while_yggnus_is_by_it() -> void:
+	var room := _room("v00_oficina")
+	var door: Dictionary = room.data.doors[0]
+	assert_true(room.painted_door_look(door, true) == "picture", "away: the door stays shut as painted")
+	room.near_doors = {str(door["id"]): true}
+	assert_true(room.painted_door_look(door, true) == "aberta", "near: the door swings open")
+	room.free()
+
+
+func test_the_blown_crack_is_a_painted_hole() -> void:
+	var room := _room("r03_poco")
+	var door := {}
+	for d in room.data.doors:
+		if room.is_cracked(d):
+			door = d
+	assert_true(room.painted_door_look(door, false) == "picture", "whole: the painted crack")
+	assert_true(room.painted_door_look(door, true) == "aberta", "blown: the painted hole")
+	room.free()
+
+
+func test_a_house_door_opens_across_its_whole_span_and_only_house_doors_count() -> void:
+	# Review (teste31): the reach was measured from the first cell of a
+	# four-cell doorway, so the right side of the arch stayed shut.
+	var room := _room("t03_treino")
+	var door := {}
+	for d in room.data.doors:
+		if str(d["id"]) == "door.t03_treino.t04_pesos":
+			door = d
+	var t: Array = door["tile"]
+	var right_edge := room.data.tile_center(Vector2i(int(t[0]) + 3, int(t[1]) + 2))
+	assert_true(room.doors_near(right_edge).has("door.t03_treino.t04_pesos"), "the right side of the arch opens it")
+	var far := room.door_center(door) + Vector2(0, (Room.near_reach_tiles() + 1.0) * room.data.tile_size)
+	assert_true(room.doors_near(far).is_empty(), "farther away it stays shut")
+	for d in room.data.doors:
+		if str(d["id"]) != "door.t03_treino.t04_pesos":
+			assert_true(not room.doors_near(room.door_center(d)).has(str(d["id"])), "a locked door is not a house door")
+	room.free()
+
+
+func test_building_a_room_forgets_the_doors_yggnus_stood_by() -> void:
+	# Both sides of a door share its id: the next room must not start open.
+	var room := _room("v00_oficina")
+	room.near_doors = {"door.v00_oficina.v01_praca": true}
+	room.build(RoomData.load_room("v01_praca"))
+	assert_true(room.near_doors.is_empty(), "a new room starts with every house door shut")
+	room.free()
